@@ -428,9 +428,28 @@ a { color: var(--lime); }
   font-weight: 700;
   color: var(--lime);
 }
-.drill-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
+.drill-cue { font-family: var(--data); font-size: 24px; font-weight: 700; line-height: 1.1; letter-spacing: 0.02em; text-transform: uppercase; color: var(--lime); }
+.drill-cue .label { display: block; margin-bottom: 2px; }
+.drill-stage { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.drill-stage h4 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-family: var(--data); font-size: 17px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.drill-stage-n { display: inline-grid; place-items: center; width: 22px; height: 22px; background: var(--text); color: var(--bg); font-size: 15px; letter-spacing: 0; }
+.drill-stage-where { font-family: var(--ui); font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.drill-reps { font-size: 14px; color: #c9d1c9; }
+.drill-reps .label { margin-right: 6px; }
+.drill-meta { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
 .drill-meta b { display: block; }
 .feel { font-size: 14px; color: var(--lime); }
+
+/* Random-target block: stage 3 for any drill */
+.block { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 2fr); border: 1px solid var(--line); margin-top: 20px; }
+.block-head { display: grid; align-content: start; gap: 10px; padding: 24px; border-right: 1px solid var(--line); }
+.block-head h3 { font-family: var(--data); font-size: 28px; font-weight: 700; line-height: 1; text-transform: uppercase; letter-spacing: 0.03em; }
+.block-head p { font-size: 15px; color: #c9d1c9; }
+.block-head p.muted { font-size: 14px; color: var(--muted); }
+.block-head .btn { justify-self: start; margin-top: 4px; }
+.block-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); align-content: start; }
+.block-shots li { display: grid; gap: 2px; padding: 14px 16px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); font-size: 15px; }
+.block-shots b { font-family: var(--data); font-size: 28px; font-weight: 700; line-height: 1; color: var(--lime); }
 
 /* ---------- Drills page ---------- */
 .page-head { display: grid; gap: 12px; padding-bottom: 28px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
@@ -452,7 +471,7 @@ a { color: var(--lime); }
 }
 .chips button:hover { color: var(--text); }
 .chips button[aria-pressed="true"] { border-color: var(--lime); color: var(--lime); background: var(--lime-dim); }
-.drill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.drill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
 
 /* ---------- History ---------- */
 .history { border-top: 1px solid var(--line); }
@@ -480,7 +499,8 @@ a { color: var(--lime); }
 @media (max-width: 1080px) {
   .monitor { grid-template-columns: 1fr; }
   .side { border-left: 0; border-top: 1px solid var(--line); }
-  .start-hero, .coach { grid-template-columns: 1fr; }
+  .start-hero, .coach, .block { grid-template-columns: 1fr; }
+  .block-head { border-right: 0; border-bottom: 1px solid var(--line); }
   .film { grid-template-columns: 1fr 1fr; }
   .film > :last-child { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
   .specs { grid-template-columns: 1fr 1fr; }
@@ -506,7 +526,8 @@ a { color: var(--lime); }
   .history-item > :last-child { grid-column: 1 / -1; justify-self: start; }
   .time { margin-left: 0; }
   .key-hint, .scrub-mark span { display: none; }
-  .drill-meta { grid-template-columns: 1fr; }
+  .block-shots { grid-template-columns: 1fr 1fr; }
+  .drill-grid { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

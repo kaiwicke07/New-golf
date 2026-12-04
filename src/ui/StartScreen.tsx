@@ -88,7 +88,7 @@ export function StartScreen({ onPick, onSample }: { onPick: (s: Source) => void;
         </div>
         <div className="spec">
           <div className="spec-value">14</div>
-          <p>Drills, written out step by step</p>
+          <p>Drills, each from feel at home to the range</p>
         </div>
       </div>
 

@@ -6,7 +6,7 @@ import { PHASE_LABELS, type Hand, type Phases, type View } from "../analysis/typ
 import { makePlan } from "../coach/plan"
 import { saveSwing } from "../history"
 import { trackPose } from "../pose/detect"
-import { DrillCard } from "./DrillsPage"
+import { DrillCard, RandomBlock } from "./DrillsPage"
 import { PauseIcon, PlayIcon, StepBack, StepForward, ViewDiagram } from "./icons"
 import { drawOverlay, frameAt, guidesFor, thumbnail, trailFor } from "./overlay"
 import { SAMPLE_PARTS, type SamplePart } from "./samples"
@@ -500,6 +500,7 @@ export function Workspace({
               ))}
             </div>
           </section>
+          {plan.first && <RandomBlock />}
         </>
       )}
     </div>
