@@ -286,6 +286,26 @@ a { color: var(--lime); }
 }
 
 .phases { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); }
+.phase-cell { display: flex; min-width: 0; }
+.phase-cell + .phase-cell { border-left: 1px solid var(--line); }
+.phase-cell .phase { flex: 1; min-width: 0; }
+.nudge { display: flex; flex-direction: column; border-left: 1px solid var(--line); }
+.nudge button {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  width: 36px;
+  min-height: 30px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+.nudge button + button { border-top: 1px solid var(--line); }
+.nudge button:hover { color: var(--lime); background: var(--panel-2); }
+.nudge svg { width: 16px; height: 16px; }
+.markers-moved { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--line); font-size: 14px; color: var(--amber); }
 .phase {
   display: grid;
   gap: 2px;
@@ -296,7 +316,6 @@ a { color: var(--lime); }
   cursor: pointer;
   transition: background-color 0.15s;
 }
-.phase + .phase { border-left: 1px solid var(--line); }
 .phase:hover { background: var(--panel-2); }
 .phase[aria-pressed="true"] { background: var(--lime-dim); box-shadow: inset 0 2px 0 var(--lime); }
 .phase strong { font-family: var(--data); font-size: 18px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -368,7 +387,20 @@ a { color: var(--lime); }
 .readout.is-good .readout-status { border-color: var(--lime); color: var(--lime); }
 .readout.is-ok .readout-status { border-color: var(--amber); color: var(--amber); }
 .readout.is-work .readout-status { border-color: var(--red); color: var(--red); }
+.readout-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.tag {
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  font-family: var(--data);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
 .readout-target { font-size: 14px; color: var(--muted); }
+.readout-note { font-size: 13px; color: var(--muted); }
 .readout-why { font-size: 14px; color: #c9d1c9; }
 
 /* ---------- Coach ---------- */
@@ -462,8 +494,8 @@ a { color: var(--lime); }
   .page { padding: 20px 14px 60px; }
   .stage { height: auto; aspect-ratio: 3 / 4; max-height: 72vh; }
   .phases { grid-template-columns: 1fr 1fr; }
-  .phase:nth-child(3) { border-left: 0; }
-  .phase:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .phase-cell:nth-child(3) { border-left: 0; }
+  .phase-cell:nth-child(n + 3) { border-top: 1px solid var(--line); }
   .film { grid-template-columns: 1fr; }
   .film > * + * { border-left: 0; border-top: 1px solid var(--line); }
   .start-actions .btn { flex: 1 1 100%; }

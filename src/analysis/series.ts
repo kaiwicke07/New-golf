@@ -1,18 +1,68 @@
-import type { Frame, Point } from "./types"
+import { L, type Frame, type Point } from "./types"
 
 /** Below this visibility a landmark is treated as missing and filled from its neighbours. */
 const MIN_VISIBILITY = 0.35
 
 /**
- * Cleans the raw pose track: frames with no person, and landmarks the model
- * wasn't sure of, are filled by interpolating between good frames; then each
+ * Both hands hold the club, so the wrists are never far apart: a few tenths
+ * of a torso at most (the sample swings stay under 0.15). Further apart, one
+ * of them was misplaced, often by the shaft or a blurred hand.
+ */
+const MAX_GRIP_GAP = 0.4
+
+/**
+ * Marks a wrist as unseen when it has jumped off the club: when the wrists
+ * are too far apart, the one further from where the hands were heading is the
+ * wrong one. Visibility can't tell, since the model is often sure of the bad one.
+ */
+function dropStrayWrists(frames: Frame[]): Frame[] {
+  const torso = median(
+    frames
+      .filter((f) => f.pts)
+      .map((f) => dist(mid(f.pts![L.leftShoulder], f.pts![L.rightShoulder]), mid(f.pts![L.leftHip], f.pts![L.rightHip]))),
+  )
+  if (!torso) return frames
+  const seen = (p: Point) => p.v >= MIN_VISIBILITY
+  let last: Point | null = null
+  let before: Point | null = null
+  return frames.map((f) => {
+    if (!f.pts) return f
+    const lw = f.pts[L.leftWrist]
+    const rw = f.pts[L.rightWrist]
+    let out = f
+    let hands: Point | null = null
+    if (seen(lw) && seen(rw)) {
+      hands = mid(lw, rw)
+      if (last && dist(lw, rw) > MAX_GRIP_GAP * torso) {
+        const heading = before ? { x: 2 * last.x - before.x, y: 2 * last.y - before.y, v: 1 } : last
+        const dropLeft = dist(lw, heading) > dist(rw, heading)
+        const k = dropLeft ? L.leftWrist : L.rightWrist
+        const pts = f.pts.slice()
+        pts[k] = { ...pts[k], v: 0 }
+        out = { ...f, pts }
+        hands = dropLeft ? rw : lw
+      }
+    } else if (seen(lw) || seen(rw)) hands = seen(lw) ? lw : rw
+    if (hands) {
+      before = last
+      last = hands
+    }
+    return out
+  })
+}
+
+/**
+ * Cleans the raw pose track: frames with no person, landmarks the model
+ * wasn't sure of, and wrists that jumped off the club are filled by
+ * interpolating between good frames; then each
  * landmark is smoothed with a short centred moving average, which removes
  * frame-to-frame jitter without shifting events in time.
  * Returns null when fewer than half the frames found a person.
  */
-export function cleanTrack(frames: Frame[], window = 5): Point[][] | null {
-  const n = frames.length
-  if (!n || frames.filter((f) => f.pts).length < n / 2) return null
+export function cleanTrack(raw: Frame[], window = 5): Point[][] | null {
+  const n = raw.length
+  if (!n || raw.filter((f) => f.pts).length < n / 2) return null
+  const frames = dropStrayWrists(raw)
   const count = frames.find((f) => f.pts)!.pts!.length
   const out: Point[][] = Array.from({ length: n }, () => [])
 

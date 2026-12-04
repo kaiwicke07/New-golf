@@ -29,16 +29,22 @@ export interface Plan {
   strengths: Metric[]
 }
 
+/**
+ * Can this reading be the one thing to fix? Shoulder turn never can. Other
+ * rough numbers (a hidden joint, a wide tempo ±) can only when they're far off.
+ */
+export const canLead = (m: Metric) => m.canLead !== false && (m.confidence !== "rough" || m.status === "work")
+
 export function makePlan(metrics: Metric[]): Plan {
   const rank = (m: Metric) => (m.fault ? PRIORITY.indexOf(m.fault) : 99)
   // "work" before "ok", then by foundation order
   const toFix = metrics
     .filter((m) => m.status !== "good" && m.fault)
     .sort((a, b) => (a.status === b.status ? rank(a) - rank(b) : a.status === "work" ? -1 : 1))
-  const first = toFix[0]
+  const first = toFix.find(canLead)
   return {
     first: first ? { metric: first, drills: drillsFor(first.fault!).slice(0, 2) } : null,
-    later: toFix.slice(1),
+    later: toFix.filter((m) => m !== first),
     strengths: metrics.filter((m) => m.status === "good"),
   }
 }

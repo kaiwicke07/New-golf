@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import { analyzeFrames, type Analysis } from "../analysis/analyze"
+import { analyzeFrames, withPhases, type Analysis } from "../analysis/analyze"
 import type { Metric } from "../analysis/metrics"
 import { PHASE_LABELS, type Hand, type Phases, type View } from "../analysis/types"
 import { makePlan } from "../coach/plan"
@@ -23,6 +23,9 @@ type Stage = "setup" | "processing" | "review"
 /** Longest stretch analysed at once; one swing takes 3–6 seconds in real time. */
 const MAX_RANGE = 20
 const PHASE_KEYS: (keyof Phases)[] = ["address", "top", "impact", "finish"]
+/** The weakest phases to find automatically, so the golfer can move them a frame at a time. */
+const NUDGEABLE: (keyof Phases)[] = ["address", "finish"]
+const CONFIDENCE_TEXT = { estimate: "Estimate ±10°", rough: "Rough" } as const
 const SPEEDS = [0.25, 0.5, 1]
 const STATUS_TEXT = { good: "On target", ok: "Close", work: "Work on this" } as const
 
@@ -52,7 +55,8 @@ export function Workspace({
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const abort = useRef<AbortController | null>(null)
-  const saved = useRef(false)
+  /** The history entry for this analysis: made once, updated when markers move */
+  const saved = useRef<{ id: string; thumb: string } | null>(null)
 
   const [duration, setDuration] = useState(0)
   const [range, setRange] = useState<[number, number]>([0, 0])
@@ -62,6 +66,8 @@ export function Workspace({
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
+  /** The phases as found automatically, before any nudging */
+  const [detected, setDetected] = useState<Phases | null>(null)
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(0.5)
@@ -126,7 +132,7 @@ export function Workspace({
     setError(null)
     setStage("processing")
     setProgress(0)
-    saved.current = false
+    saved.current = null
     const controller = new AbortController()
     abort.current = controller
     try {
@@ -149,10 +155,12 @@ export function Workspace({
         return
       }
       setAnalysis(result.analysis)
-      setStage("review")
+      setDetected(result.analysis.phases)
+      // Set the clock first so the old swing's time never shows while the video seeks
       const impact = result.analysis.times[result.analysis.phases.impact]
-      await seekTo(v, impact)
       setTime(impact)
+      setStage("review")
+      await seekTo(v, impact)
     } catch (e) {
       if ((e as Error).name !== "AbortError") {
         setError("Pose tracking couldn't start in this browser. Try the latest Chrome, Edge or Safari.")
@@ -161,17 +169,17 @@ export function Workspace({
     }
   }
 
-  // Save to history once, with a picture of impact
+  // Save to history with a picture of impact; moving a marker updates the same entry
   useEffect(() => {
-    if (stage !== "review" || !analysis || saved.current || !video.current) return
-    saved.current = true
+    if (stage !== "review" || !analysis || !video.current) return
+    saved.current ??= { id: `${Date.now()}`, thumb: thumbnail(video.current) }
     saveSwing({
-      id: `${Date.now()}`,
-      date: Date.now(),
+      id: saved.current.id,
+      date: Number(saved.current.id),
       name: source.name,
       view: analysis.view,
       hand: analysis.hand,
-      thumb: thumbnail(video.current),
+      thumb: saved.current.thumb,
       metrics: analysis.metrics.map(({ id, label, display, status }) => ({ id, label, display, status })),
     })
   }, [stage, analysis, source.name])
@@ -209,6 +217,21 @@ export function Workspace({
     void goTo(analysis.times[next])
   }
   const jumpPhase = (p: keyof Phases) => analysis && void goTo(analysis.times[analysis.phases[p]])
+
+  /** Moves a phase marker one analysed frame and re-measures */
+  const nudge = (p: keyof Phases, dir: 1 | -1) => {
+    if (!analysis) return
+    const next = withPhases(analysis, { ...analysis.phases, [p]: analysis.phases[p] + dir })
+    if (!next) return
+    setAnalysis(next)
+    void goTo(next.times[next.phases[p]])
+  }
+  const resetMarkers = () => {
+    if (!analysis || !detected) return
+    const next = withPhases(analysis, detected)
+    if (next) setAnalysis(next)
+  }
+  const moved = !!analysis && !!detected && PHASE_KEYS.some((p) => analysis.phases[p] !== detected[p])
 
   // Keyboard: space plays, arrows step a frame, 1–4 jump to a phase
   useEffect(() => {
@@ -302,15 +325,35 @@ export function Workspace({
               </div>
               <div className="phases" role="group" aria-label="Jump to a moment">
                 {PHASE_KEYS.map((p, i) => (
-                  <button key={p} type="button" className="phase" aria-pressed={currentPhase === p} onClick={() => jumpPhase(p)}>
-                    <strong>{PHASE_LABELS[p]}</strong>
-                    <span className="num">
-                      {fmt(analysis.times[analysis.phases[p]] - range[0])}
-                      <span className="key-hint"> · key {i + 1}</span>
-                    </span>
-                  </button>
+                  <div key={p} className="phase-cell">
+                    <button type="button" className="phase" aria-pressed={currentPhase === p} onClick={() => jumpPhase(p)}>
+                      <strong>{PHASE_LABELS[p]}</strong>
+                      <span className="num">
+                        {fmt(analysis.times[analysis.phases[p]] - range[0])}
+                        <span className="key-hint"> · key {i + 1}</span>
+                      </span>
+                    </button>
+                    {NUDGEABLE.includes(p) && (
+                      <span className="nudge" role="group" aria-label={`Move the ${PHASE_LABELS[p].toLowerCase()} marker`}>
+                        <button type="button" onClick={() => nudge(p, -1)} aria-label={`${PHASE_LABELS[p]} one frame earlier`} title="One frame earlier">
+                          <StepBack />
+                        </button>
+                        <button type="button" onClick={() => nudge(p, 1)} aria-label={`${PHASE_LABELS[p]} one frame later`} title="One frame later">
+                          <StepForward />
+                        </button>
+                      </span>
+                    )}
+                  </div>
                 ))}
               </div>
+              {moved && (
+                <div className="markers-moved">
+                  <span>Markers moved by hand. Measurements use your markers.</span>
+                  <button type="button" className="btn btn-ghost btn-small" onClick={resetMarkers}>
+                    Reset markers
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -380,7 +423,8 @@ export function Workspace({
                 <span className="label">How to read it</span>
                 <p className="hint">
                   Lime lines are your body; the glowing trail is the path of your hands. Dashed white marks show where
-                  your head and hips started. Measured from one camera, so treat numbers as a guide.
+                  your head and hips started. If address or finish is on the wrong frame, move it with the arrows next to
+                  it. One camera can&rsquo;t see everything: readings marked estimate or rough are a guide only.
                 </p>
               </div>
               <div className="side-actions">
@@ -428,7 +472,9 @@ export function Workspace({
           <section className="coach" aria-labelledby="coach-title">
             <div className="coach-fix">
               <span className="label">{plan.first ? "Priority fix" : "Result"}</span>
-              <h2 id="coach-title">{plan.first ? plan.first.metric.label : "Nothing major to fix"}</h2>
+              <h2 id="coach-title">
+                {plan.first ? plan.first.metric.label : plan.later.length ? "Nothing clear to fix" : "Nothing major to fix"}
+              </h2>
               {plan.first ? (
                 <>
                   <p>
@@ -439,6 +485,11 @@ export function Workspace({
                     All drills for this
                   </button>
                 </>
+              ) : plan.later.length ? (
+                <p>
+                  The only flags are rough readings from one camera ({plan.later.map((m) => m.label.toLowerCase()).join(", ")}).
+                  Treat them as hints, not the thing to fix.
+                </p>
               ) : (
                 <p>Every check is on target or close. Keep your rhythm with the tempo drill and film again in a week.</p>
               )}
@@ -458,14 +509,15 @@ export function Workspace({
 function Readout({ metric, selected, onSelect }: { metric: Metric; selected: boolean; onSelect: () => void }) {
   return (
     <button type="button" className={`readout is-${metric.status}`} aria-pressed={selected} onClick={onSelect}>
-      <span className="label">{metric.label}</span>
+      <span className="readout-head">
+        <span className="label">{metric.label}</span>
+        {metric.confidence !== "measured" && <span className="tag">{CONFIDENCE_TEXT[metric.confidence]}</span>}
+      </span>
       <span className="readout-value num">{metric.value}</span>
       <span className="readout-unit">{metric.unit}</span>
       <span className="readout-status">{STATUS_TEXT[metric.status]}</span>
-      <span className="readout-target">
-        Aim: {metric.target}
-        {metric.estimate && " · estimate"}
-      </span>
+      <span className="readout-target">Aim: {metric.target}</span>
+      {metric.note && <span className="readout-note">{metric.note}</span>}
       {selected && <span className="readout-why">{metric.why}</span>}
     </button>
   )
