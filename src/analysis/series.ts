@@ -127,6 +127,20 @@ export function tiltFromVertical(low: Point, high: Point): number {
   return Math.abs(Math.atan2(high.x - low.x, low.y - high.y)) * (180 / Math.PI)
 }
 
+/** A centred moving average over `window` values; the ends average what's there. */
+export function movingAverage(values: number[], window: number): number[] {
+  const half = Math.floor(window / 2)
+  return values.map((_, i) => {
+    let sum = 0
+    let count = 0
+    for (let j = Math.max(0, i - half); j <= Math.min(values.length - 1, i + half); j++) {
+      sum += values[j]
+      count++
+    }
+    return sum / count
+  })
+}
+
 export function median(values: number[]): number {
   const s = [...values].sort((a, b) => a - b)
   return s.length ? s[Math.floor(s.length / 2)] : 0

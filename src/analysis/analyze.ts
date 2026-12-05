@@ -49,7 +49,9 @@ export function analyzeFrames(frames: Frame[], view: View, hand: Hand, opts: Ana
     }
   }
   const times = frames.map((f) => f.t)
-  const found = findPhases(track, times)
+  // Smoothed less, to place impact without the 5-frame average dragging it late
+  const fine = cleanTrack(frames, 3) ?? track
+  const found = findPhases(track, times, fine)
   if (!found.ok) return found
   return {
     ok: true,

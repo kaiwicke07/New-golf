@@ -25,11 +25,14 @@ export function body(hands: { x: number; y: number }, head = { x: 500, y: 200 })
   return pts
 }
 
-/** Hand heights for one swing: still at address, a backswing, a downswing, a finish, then still. */
-export function swingHeights({ back = 27, down = 9, still = 15, pause = 0, follow = 12 } = {}): number[] {
+/**
+ * Hand heights for one swing: still at address, a backswing, a downswing, a finish, then still.
+ * `gradual` eases the takeaway in from rest, as real swings do, instead of starting at full speed.
+ */
+export function swingHeights({ back = 27, down = 9, still = 15, pause = 0, follow = 12, gradual = false } = {}): number[] {
   const ys: number[] = []
   for (let i = 0; i < still; i++) ys.push(600)
-  for (let i = 1; i <= back; i++) ys.push(600 - (400 * i) / back) // backswing up to y=200
+  for (let i = 1; i <= back; i++) ys.push(600 - 400 * (gradual ? (i / back) ** 2 : i / back)) // backswing up to y=200
   for (let i = 0; i < pause; i++) ys.push(200) // a pause at the top
   for (let i = 1; i <= down; i++) ys.push(200 + (420 * i) / down) // downswing to y=620
   for (let i = 1; i <= follow; i++) ys.push(620 - (470 * i) / follow) // follow-through to y=150

@@ -1,11 +1,23 @@
-import { dist, median, mid } from "./series"
+import { dist, median, mid, movingAverage } from "./series"
 import { L, type Phases, type Point } from "./types"
 
 /**
- * The hands count as still below this share of the clip's top hand speed.
- * Relative, so slow-motion clips work the same as real-time ones.
+ * The hands count as still below this share of the clip's top hand speed,
+ * averaged over `STILL_FRAMES` frames, for `STILL_RUN` frames in a row.
+ * Relative, so slow-motion clips work the same as real-time ones. Checked
+ * against GolfDB's hand-labelled swings: the takeaway starts slowly and the
+ * club moves before the hands, so a stricter bar put address 4 frames late
+ * and read tempo about 1 low.
  */
-const STILL = 0.05
+const STILL = 0.025
+const STILL_FRAMES = 5
+const STILL_RUN = 2
+
+/**
+ * Where in the pause at the top the club turns: the club keeps setting after
+ * the hands stop rising, so GolfDB's top sits late in the pause.
+ */
+const TOP_IN_PAUSE = 0.75
 
 /** The hands: halfway between the wrists, since both hold the club. */
 export const handsAt = (pts: Point[]) => mid(pts[L.leftWrist], pts[L.rightWrist])
@@ -36,12 +48,16 @@ export function topPlateau(hands: Point[], top: number, noise: number): [number,
  *
  * - **Impact** is near the fastest hand speed with the hands below the shoulders,
  *   the bottom of the downswing: the frame around that peak where the hands are lowest.
- * - **Top** is the highest the hands get before impact; if they pause there, the
- *   middle of the pause, and `topSpread` is half its length in seconds.
+ * - **Top** is the highest the hands get before impact; if they pause there,
+ *   three quarters of the way through the pause, and `topSpread` is half its
+ *   length in seconds.
  * - **Address** is the last still moment before the hands start back.
  * - **Finish** is the highest the hands get after impact, once they settle.
+ *
+ * `fine` is the same track smoothed less (3 frames, not 5), used to place
+ * impact: a wider average drags the bottom of the downswing a frame late.
  */
-export function findPhases(track: Point[][], times: number[]): PhaseResult {
+export function findPhases(track: Point[][], times: number[], fine: Point[][] = track): PhaseResult {
   const n = track.length
   if (n < 12) return { ok: false, reason: "The clip is too short to contain a swing." }
   const scale = torsoLength(track) || 1
@@ -74,14 +90,16 @@ export function findPhases(track: Point[][], times: number[]): PhaseResult {
   const handsLow = (i: number) => hands[i].y > highest + 0.7 * (lowest - highest)
 
   // Address: walking back from the fastest moment, the first spot where the
-  // hands have been still, and low, for a few frames. Searching back from the
-  // peak (not forward from the start) ignores a previous swing earlier in the clip.
+  // hands have been still, and low, for a couple of frames. Searching back from
+  // the peak (not forward from the start) ignores a previous swing earlier in
+  // the clip. Speed is averaged so pose jitter doesn't break up a still spell.
+  const calm = movingAverage(speed, STILL_FRAMES)
   let address = -1
   let stillRun = 0
   for (let i = peak; i >= 0; i--) {
-    stillRun = speed[i] < still && handsLow(i) ? stillRun + 1 : 0
-    if (stillRun >= 3) {
-      address = i + 2
+    stillRun = calm[i] < still && handsLow(i) ? stillRun + 1 : 0
+    if (stillRun >= STILL_RUN) {
+      address = i + STILL_RUN - 1
       break
     }
   }
@@ -90,24 +108,34 @@ export function findPhases(track: Point[][], times: number[]): PhaseResult {
   if (address < 0) return { ok: false, reason: "Couldn't find the address position. Start recording while the golfer is still, before the swing." }
 
   // Top: hands highest (smallest y) between address and the speed peak; when
-  // they pause there, the middle of the pause
+  // they pause there, three quarters of the way through the pause
   const noise = scale * 0.02
   let top = address
   for (let i = address; i < peak; i++) if (hands[i].y < hands[top].y) top = i
   const [pauseStart, pauseEnd] = topPlateau(hands, top, noise)
+  const plateauStart = Math.max(pauseStart, address)
   const plateauEnd = Math.min(pauseEnd, peak - 1)
-  top = Math.round((Math.max(pauseStart, address) + plateauEnd) / 2)
-  const topSpread = (times[plateauEnd] - times[Math.max(pauseStart, address)]) / 2
+  top = Math.round(plateauStart + TOP_IN_PAUSE * (plateauEnd - plateauStart))
+  const topSpread = (times[plateauEnd] - times[plateauStart]) / 2
   if (top - address < 2) return { ok: false, reason: "Couldn't find the backswing. Make sure the whole swing, from address, is in the clip." }
 
-  // Impact: from the fastest moment, follow the hands down until they stop
-  // dropping; the bottom of that descent is where the club meets the ball.
-  // (A fixed time window after the peak cut slow-motion swings short.)
-  let impact = Math.max(top + 1, peak)
-  for (let i = impact + 1; i < n; i++) {
-    if (hands[i].y > hands[impact].y) impact = i
-    else if (hands[i].y < hands[impact].y - noise) break
+  // Impact: the bottom of the hands' path next to the fastest moment, where
+  // the club meets the ball. Follow the hands down from the peak both ways:
+  // the fastest frame is often just before impact, but sometimes just after,
+  // as the hands whip through. (A fixed time window cut slow motion short.)
+  const low = fine.map(handsAt)
+  const from = Math.max(top + 1, peak)
+  let impact = from
+  for (let i = from + 1; i < n; i++) {
+    if (low[i].y > low[impact].y) impact = i
+    else if (low[i].y < low[impact].y - noise) break
   }
+  let before = from
+  for (let i = from - 1; i > top; i--) {
+    if (low[i].y > low[before].y) before = i
+    else if (low[i].y < low[before].y - noise) break
+  }
+  if (low[before].y > low[impact].y) impact = before
   if (impact <= top) return { ok: false, reason: "Couldn't find impact. Check that the golfer is fully in the frame." }
 
   // Finish: highest hands after impact

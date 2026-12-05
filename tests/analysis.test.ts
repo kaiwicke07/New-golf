@@ -68,8 +68,11 @@ describe("findPhases", () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     const { address, top, impact, finish } = result.phases
-    expect(address).toBeGreaterThanOrEqual(12)
-    expect(address).toBeLessThanOrEqual(17)
+    // The last still frame is 14. This backswing starts at full speed in one
+    // frame, which smoothing smears up to 4 frames earlier; real takeaways
+    // ease in (see phases.test.ts), and GolfDB puts address on time there.
+    expect(address).toBeGreaterThanOrEqual(10)
+    expect(address).toBeLessThanOrEqual(15)
     expect(top).toBeGreaterThanOrEqual(40)
     expect(top).toBeLessThanOrEqual(43)
     expect(impact).toBeGreaterThanOrEqual(49)
