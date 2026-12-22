@@ -172,6 +172,8 @@ export function checkSetup({ track, times, phases, view, size, videoFps, topSpre
   const fpsText = videoFps
     ? `Your video has about ${Math.round(videoFps)} fps.`
     : `Sampled at ${Math.round(tempo.fps)} fps.`
+  // Clips are sampled at up to 30 fps, and only clips over 8 s (240 frames) get fewer
+  const advice = tempo.fps < 29 ? " Trim the clip to just the swing (8 seconds or less) so every frame is used." : ""
   items.push({
     id: "frames",
     label: "Frame rate",
@@ -179,7 +181,7 @@ export function checkSetup({ track, times, phases, view, size, videoFps, topSpre
     detail:
       tempo.downFrames >= MIN_DOWN_FRAMES
         ? `${tempo.downFrames} frames in the downswing. ${fpsText}`
-        : `Only ${tempo.downFrames} frames in the downswing, so tempo is rough. ${fpsText} Film at 60 fps or in slow motion.`,
+        : `Only ${tempo.downFrames} frames in the downswing, so tempo is rough. ${fpsText}${advice}`,
   })
 
   // Slow motion: the hands are far slower than any real-time swing

@@ -148,6 +148,16 @@ describe("frame rate, slow motion and tempo", () => {
     expect(item(analyse(frames, "face-on"), "frames").status).toBe("warn")
   })
 
+  it("tells you to trim a long clip, the only way to more frames at the 30 fps cap", () => {
+    // 15 fps here stands for a clip over 8 s, which is sampled below 30 fps
+    const slow = item(analyse(syntheticSwing(15, { back: 14, down: 4, still: 8 }), "face-on"), "frames")
+    expect(slow.detail).toMatch(/Trim the clip/)
+    expect(slow.detail).not.toMatch(/60 fps/)
+    // At 30 fps there's nothing to trim
+    const full = item(analyse(syntheticSwing(30, { back: 28, down: 7, still: 8 }), "face-on"), "frames")
+    expect(full.detail).not.toMatch(/Trim the clip/)
+  })
+
   it("says what fps the video really has when it was measured", () => {
     const a = analyse(syntheticSwing(), "face-on", { videoFps: 24 })
     expect(item(a, "frames").detail).toMatch(/24 fps/)

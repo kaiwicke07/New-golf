@@ -139,7 +139,7 @@ export function Workspace({
     const controller = new AbortController()
     abort.current = controller
     try {
-      const { frames, videoFps } = await trackPose(
+      const { frames } = await trackPose(
         v,
         range[0],
         range[1],
@@ -151,7 +151,7 @@ export function Workspace({
       )
       // Dev only: lets tests read the raw track
       if (import.meta.env.DEV) (window as unknown as { __frames: unknown }).__frames = frames
-      const opts: AnalyzeOptions = { size: { width: v.videoWidth, height: v.videoHeight }, videoFps }
+      const opts: AnalyzeOptions = { size: { width: v.videoWidth, height: v.videoHeight } }
       tracked.current = { frames, opts }
       const result = analyzeFrames(frames, view, hand, opts)
       if (!result.ok) {

@@ -110,7 +110,7 @@ export function StartScreen({ onPick, onSample }: { onPick: (s: Source) => void;
             <li>Point it straight at your chest (face-on) or along your hands to the target (down the line).</li>
             <li>Get your whole body in frame, head to feet, with room above for the club.</li>
             <li>Start a second before you swing; stop after you hold the finish.</li>
-            <li>Good light helps. For tempo, film at normal speed (60 fps if you can): slow-motion clips often speed up at the ends.</li>
+            <li>Good light helps. For tempo, film at normal speed: slow-motion clips often speed up at the ends.</li>
           </ol>
         </div>
       </section>
