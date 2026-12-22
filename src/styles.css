@@ -359,6 +359,16 @@ a { color: var(--lime); }
 .tally .is-ok b { color: var(--amber); }
 .tally .is-work b { color: var(--red); }
 
+/* Camera check */
+.checks { display: grid; gap: 10px; margin-top: 12px; }
+.check { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; font-size: 14px; color: var(--muted); }
+.check strong { font-weight: 600; color: var(--text); }
+.check-mark { display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; font-family: var(--data); font-size: 15px; font-weight: 700; }
+.check.is-pass .check-mark { color: var(--lime); }
+.check.is-pass .check-mark svg { width: 16px; height: 16px; }
+.check.is-warn .check-mark { background: var(--amber); color: var(--bg); }
+.check.is-warn { color: #e9dcc0; }
+
 /* ---------- Readouts ---------- */
 .readouts {
   display: grid;
@@ -402,6 +412,9 @@ a { color: var(--lime); }
 .readout-target { font-size: 14px; color: var(--muted); }
 .readout-note { font-size: 13px; color: var(--muted); }
 .readout-why { font-size: 14px; color: #c9d1c9; }
+.not-measured { display: grid; gap: 6px; padding: 14px 20px; border: 1px solid var(--line); border-top: 0; font-size: 14px; color: var(--muted); }
+.not-measured ul { display: grid; gap: 4px; }
+.not-measured b { color: var(--text); font-weight: 600; }
 
 /* ---------- Coach ---------- */
 .coach { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 2fr); border: 1px solid var(--line); }

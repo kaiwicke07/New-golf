@@ -106,10 +106,11 @@ export function StartScreen({ onPick, onSample }: { onPick: (s: Source) => void;
         <div>
           <h2 id="film-title">How to film</h2>
           <ol>
-            <li>Prop the phone at hip height, about 3 metres away. Don&rsquo;t hold it.</li>
+            <li>Prop the phone at about hand height, 3 metres away. Don&rsquo;t hold it.</li>
+            <li>Point it straight at your chest (face-on) or along your hands to the target (down the line).</li>
             <li>Get your whole body in frame, head to feet, with room above for the club.</li>
             <li>Start a second before you swing; stop after you hold the finish.</li>
-            <li>Good light helps. Slow motion is fine.</li>
+            <li>Good light helps. For tempo, film at normal speed (60 fps if you can): slow-motion clips often speed up at the ends.</li>
           </ol>
         </div>
       </section>

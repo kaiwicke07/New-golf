@@ -17,14 +17,27 @@ export function torsoLength(track: Point[][]): number {
   )
 }
 
-export type PhaseResult = { ok: true; phases: Phases } | { ok: false; reason: string }
+export type PhaseResult = { ok: true; phases: Phases; topSpread: number } | { ok: false; reason: string }
+
+/**
+ * The frames around `top` where the hands are within a whisker of their
+ * highest point: the pause at the top. Slow motion makes it long.
+ */
+export function topPlateau(hands: Point[], top: number, noise: number): [number, number] {
+  let lo = top
+  let hi = top
+  while (lo > 0 && hands[lo - 1].y <= hands[top].y + noise) lo--
+  while (hi < hands.length - 1 && hands[hi + 1].y <= hands[top].y + noise) hi++
+  return [lo, hi]
+}
 
 /**
  * Finds the four moments of the swing from how the hands move.
  *
- * - **Impact** is near the fastest hand speed of the clip, the bottom of the downswing:
- *   the frame around that peak where the hands are lowest.
- * - **Top** is the highest the hands get before impact.
+ * - **Impact** is near the fastest hand speed with the hands below the shoulders,
+ *   the bottom of the downswing: the frame around that peak where the hands are lowest.
+ * - **Top** is the highest the hands get before impact; if they pause there, the
+ *   middle of the pause, and `topSpread` is half its length in seconds.
  * - **Address** is the last still moment before the hands start back.
  * - **Finish** is the highest the hands get after impact, once they settle.
  */
@@ -41,8 +54,14 @@ export function findPhases(track: Point[][], times: number[]): PhaseResult {
     return dist(a, b) / scale / dt
   })
 
-  const peakSpeed = Math.max(...speed)
-  const peak = speed.indexOf(peakSpeed)
+  // The fastest moment with the hands below the shoulders: the delivery to the
+  // ball. The hands can move faster still as the club wraps round in the
+  // finish, but they're above the shoulders then.
+  const belowShoulders = (i: number) => hands[i].y > mid(track[i][L.leftShoulder], track[i][L.rightShoulder]).y
+  let peak = -1
+  for (let i = 0; i < n; i++) if (belowShoulders(i) && (peak < 0 || speed[i] > speed[peak])) peak = i
+  if (peak < 0) peak = speed.indexOf(Math.max(...speed))
+  const peakSpeed = speed[peak]
   const still = peakSpeed * STILL
   if (peak < 3) return { ok: false, reason: "The swing starts too close to the beginning of the clip. Start recording a moment earlier." }
 
@@ -70,15 +89,20 @@ export function findPhases(track: Point[][], times: number[]): PhaseResult {
   if (address < 0) address = handsLow(0) ? 0 : -1
   if (address < 0) return { ok: false, reason: "Couldn't find the address position. Start recording while the golfer is still, before the swing." }
 
-  // Top: hands highest (smallest y) between address and the speed peak
+  // Top: hands highest (smallest y) between address and the speed peak; when
+  // they pause there, the middle of the pause
+  const noise = scale * 0.02
   let top = address
   for (let i = address; i < peak; i++) if (hands[i].y < hands[top].y) top = i
+  const [pauseStart, pauseEnd] = topPlateau(hands, top, noise)
+  const plateauEnd = Math.min(pauseEnd, peak - 1)
+  top = Math.round((Math.max(pauseStart, address) + plateauEnd) / 2)
+  const topSpread = (times[plateauEnd] - times[Math.max(pauseStart, address)]) / 2
   if (top - address < 2) return { ok: false, reason: "Couldn't find the backswing. Make sure the whole swing, from address, is in the clip." }
 
   // Impact: from the fastest moment, follow the hands down until they stop
   // dropping; the bottom of that descent is where the club meets the ball.
   // (A fixed time window after the peak cut slow-motion swings short.)
-  const noise = scale * 0.02
   let impact = Math.max(top + 1, peak)
   for (let i = impact + 1; i < n; i++) {
     if (hands[i].y > hands[impact].y) impact = i
@@ -95,5 +119,5 @@ export function findPhases(track: Point[][], times: number[]): PhaseResult {
   if (hands[address].y - hands[top].y < scale * 0.5) {
     return { ok: false, reason: "The hands barely move. This doesn't look like a full swing." }
   }
-  return { ok: true, phases: { address, top, impact, finish } }
+  return { ok: true, phases: { address, top, impact, finish }, topSpread }
 }

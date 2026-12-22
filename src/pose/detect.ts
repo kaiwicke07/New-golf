@@ -1,5 +1,6 @@
 import { FilesetResolver, PoseLandmarker } from "@mediapipe/tasks-vision"
 
+import { sameImage } from "../analysis/setup"
 import type { Frame } from "../analysis/types"
 
 /** Served from this site (copied by scripts/copy-mediapipe.mjs), so nothing loads from a third party. */
@@ -8,7 +9,10 @@ const MODEL_PATH = `${import.meta.env.BASE_URL}models/pose_landmarker_full.task`
 
 /** At most this many frames are analysed per clip, so long or slow-motion clips stay quick. */
 const MAX_FRAMES = 240
-const MAX_FPS = 30
+/** Sampled up to 60 a second, so 60 fps phone video is used in full; repeats of a frame are skipped. */
+const MAX_FPS = 60
+/** Frames are compared as tiny pictures to spot a seek that landed on a frame already seen. */
+const PROBE = 32
 
 let landmarker: Promise<PoseLandmarker> | null = null
 
@@ -53,6 +57,8 @@ function seek(video: HTMLVideoElement, t: number): Promise<void> {
 /**
  * Steps through [start, end] of the video and finds the golfer's pose in each
  * frame. Frame positions are in video pixels. Runs entirely in the browser.
+ * When the video has fewer frames a second than were sampled, repeats are
+ * skipped and `videoFps` says how many it really has.
  */
 export async function trackPose(
   video: HTMLVideoElement,
@@ -60,7 +66,7 @@ export async function trackPose(
   end: number,
   onProgress: (done: number, total: number, frame: Frame) => void,
   signal: AbortSignal,
-): Promise<{ frames: Frame[]; fps: number }> {
+): Promise<{ frames: Frame[]; fps: number; videoFps?: number }> {
   const model = await getLandmarker()
   const duration = Math.max(0.1, end - start)
   const fps = Math.min(MAX_FPS, MAX_FRAMES / duration)
@@ -68,11 +74,27 @@ export async function trackPose(
   const w = video.videoWidth
   const h = video.videoHeight
   const frames: Frame[] = []
+  const probe = document.createElement("canvas")
+  probe.width = PROBE
+  probe.height = PROBE
+  const picture = probe.getContext("2d", { willReadFrequently: true })
+  let previous: Uint8ClampedArray | null = null
+  let repeats = 0
 
   for (let i = 0; i < total; i++) {
     if (signal.aborted) throw new DOMException("Cancelled", "AbortError")
     const t = start + i / fps
     await seek(video, t)
+    if (picture) {
+      picture.drawImage(video, 0, 0, PROBE, PROBE)
+      const pixels = picture.getImageData(0, 0, PROBE, PROBE).data
+      if (previous && sameImage(pixels, previous)) {
+        repeats++
+        onProgress(i + 1, total, frames[frames.length - 1] ?? { t, pts: null })
+        continue
+      }
+      previous = pixels
+    }
     // MediaPipe needs increasing timestamps; wall-clock time always increases, even across clips
     const result = model.detectForVideo(video, performance.now())
     const pose = result.landmarks[0]
@@ -83,5 +105,6 @@ export async function trackPose(
     frames.push(frame)
     onProgress(i + 1, total, frame)
   }
-  return { frames, fps }
+  const videoFps = repeats > total * 0.15 ? frames.length / duration : undefined
+  return { frames, fps, videoFps }
 }

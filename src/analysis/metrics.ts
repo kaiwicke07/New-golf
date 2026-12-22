@@ -66,6 +66,8 @@ export interface SwingData {
   phases: Phases
   view: View
   hand: Hand
+  /** Half the length of the pause at the top, in seconds: where "top" is in doubt */
+  topSpread?: number
 }
 
 export interface TempoReading {
@@ -82,15 +84,17 @@ export interface TempoReading {
  * Backswing time over downswing time, with its uncertainty: each of address,
  * top and impact could be a frame off, and those errors are combined. At
  * 30 fps a downswing is about 9 frames, so the ratio carries roughly ± 0.6;
- * slow motion shrinks that.
+ * slow motion shrinks that. When the hands pause at the top, the top could
+ * be anywhere in the pause, so its doubt is half the pause (`topSpread`, s).
  */
-export function tempoReading(times: number[], phases: Phases): TempoReading {
+export function tempoReading(times: number[], phases: Phases, topSpread = 0): TempoReading {
   const n = times.length
   const dt = n > 1 ? (times[n - 1] - times[0]) / (n - 1) : 1
   const back = times[phases.top] - times[phases.address]
   const down = times[phases.impact] - times[phases.top]
   const ratio = down > 0 ? back / down : 0
-  const plusMinus = down > 0 ? dt * Math.hypot(1 / down, (back + down) / down ** 2, back / down ** 2) : 0
+  const topDoubt = Math.max(dt, topSpread)
+  const plusMinus = down > 0 ? Math.hypot(dt / down, (topDoubt * (back + down)) / down ** 2, (dt * back) / down ** 2) : 0
   return { ratio, plusMinus, fps: 1 / dt, downFrames: Math.round(down / dt) }
 }
 
@@ -108,7 +112,7 @@ export function gradeTempo(ratio: number, plusMinus: number): Status {
  * see: side-to-side movement from face-on, forward bend and hip depth from
  * down the line. Tempo and head height work from either.
  */
-export function measure({ track, times, phases, view, hand }: SwingData): Metric[] {
+export function measure({ track, times, phases, view, hand, topSpread = 0 }: SwingData): Metric[] {
   const s = sides(hand)
   const at = (phase: keyof Phases) => track[phases[phase]]
   const torso = torsoLength(track) || 1
@@ -121,7 +125,7 @@ export function measure({ track, times, phases, view, hand }: SwingData): Metric
 
   // Tempo, timed from the hands. Good players average about 3 : 1, but amateurs
   // vary a lot and nothing shows matching 3 : 1 helps, so it's graded gently.
-  const t = tempoReading(times, phases)
+  const t = tempoReading(times, phases, topSpread)
   const tempo = gradeTempo(t.ratio, t.plusMinus)
   const pm = t.plusMinus.toFixed(1)
   metrics.push({

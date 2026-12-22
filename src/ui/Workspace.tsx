@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import { analyzeFrames, withPhases, type Analysis } from "../analysis/analyze"
+import { analyzeFrames, withPhases, type Analysis, type AnalyzeOptions } from "../analysis/analyze"
 import type { Metric } from "../analysis/metrics"
-import { PHASE_LABELS, type Hand, type Phases, type View } from "../analysis/types"
+import type { SetupCheck } from "../analysis/setup"
+import { PHASE_LABELS, type Frame, type Hand, type Phases, type View } from "../analysis/types"
 import { makePlan } from "../coach/plan"
 import { saveSwing } from "../history"
 import { trackPose } from "../pose/detect"
 import { DrillCard, RandomBlock } from "./DrillsPage"
-import { PauseIcon, PlayIcon, StepBack, StepForward, ViewDiagram } from "./icons"
+import { Check, PauseIcon, PlayIcon, StepBack, StepForward, ViewDiagram } from "./icons"
 import { drawOverlay, frameAt, guidesFor, thumbnail, trailFor } from "./overlay"
 import { SAMPLE_PARTS, type SamplePart } from "./samples"
 
@@ -57,6 +58,8 @@ export function Workspace({
   const abort = useRef<AbortController | null>(null)
   /** The history entry for this analysis: made once, updated when markers move */
   const saved = useRef<{ id: string; thumb: string } | null>(null)
+  /** The tracked frames, kept so the swing can be measured again with another view */
+  const tracked = useRef<{ frames: Frame[]; opts: AnalyzeOptions } | null>(null)
 
   const [duration, setDuration] = useState(0)
   const [range, setRange] = useState<[number, number]>([0, 0])
@@ -136,7 +139,7 @@ export function Workspace({
     const controller = new AbortController()
     abort.current = controller
     try {
-      const { frames } = await trackPose(
+      const { frames, videoFps } = await trackPose(
         v,
         range[0],
         range[1],
@@ -148,7 +151,9 @@ export function Workspace({
       )
       // Dev only: lets tests read the raw track
       if (import.meta.env.DEV) (window as unknown as { __frames: unknown }).__frames = frames
-      const result = analyzeFrames(frames, view, hand)
+      const opts: AnalyzeOptions = { size: { width: v.videoWidth, height: v.videoHeight }, videoFps }
+      tracked.current = { frames, opts }
+      const result = analyzeFrames(frames, view, hand, opts)
       if (!result.ok) {
         setError(result.reason)
         setStage("setup")
@@ -232,6 +237,16 @@ export function Workspace({
     if (next) setAnalysis(next)
   }
   const moved = !!analysis && !!detected && PHASE_KEYS.some((p) => analysis.phases[p] !== detected[p])
+
+  /** The camera check says the other view: measure the same frames again with it, no re-tracking */
+  const measureAs = (next: View) => {
+    if (!tracked.current) return
+    const result = analyzeFrames(tracked.current.frames, next, hand, tracked.current.opts)
+    if (!result.ok) return
+    setView(next)
+    setAnalysis(result.analysis)
+    setDetected(result.analysis.phases)
+  }
 
   // Keyboard: space plays, arrows step a frame, 1–4 jump to a phase
   useEffect(() => {
@@ -419,6 +434,10 @@ export function Workspace({
                   </div>
                 </div>
               </div>
+              <CameraCheck
+                setup={analysis.setup}
+                onSwitch={analysis.setup.viewMismatch ? () => measureAs(analysis.setup.detectedView) : null}
+              />
               <div className="side-block">
                 <span className="label">How to read it</span>
                 <p className="hint">
@@ -467,6 +486,18 @@ export function Workspace({
                 />
               ))}
             </div>
+            {analysis.hidden.length > 0 && (
+              <div className="not-measured">
+                <span className="label">Not measured</span>
+                <ul>
+                  {analysis.hidden.map((h) => (
+                    <li key={h.id}>
+                      <b>{h.label}.</b> {h.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
 
           <section className="coach" aria-labelledby="coach-title">
@@ -502,6 +533,36 @@ export function Workspace({
           </section>
           {plan.first && <RandomBlock />}
         </>
+      )}
+    </div>
+  )
+}
+
+/** How the clip was filmed: what passed, and what to change next time. */
+function CameraCheck({ setup, onSwitch }: { setup: SetupCheck; onSwitch: (() => void) | null }) {
+  const fine = setup.items.filter((i) => i.status === "pass").length
+  return (
+    <div className="side-block">
+      <span className="label">Camera check</span>
+      <h2>
+        {fine} of {setup.items.length} fine
+      </h2>
+      <ul className="checks">
+        {setup.items.map((i) => (
+          <li key={i.id} className={`check is-${i.status}`}>
+            <span className="check-mark" aria-hidden="true">
+              {i.status === "pass" ? <Check /> : "!"}
+            </span>
+            <span>
+              <strong>{i.label}</strong> {i.detail}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {onSwitch && (
+        <button type="button" className="btn btn-small" style={{ marginTop: 14 }} onClick={onSwitch}>
+          Measure as {setup.detectedView === "face-on" ? "face-on" : "down the line"}
+        </button>
       )}
     </div>
   )

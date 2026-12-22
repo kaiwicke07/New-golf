@@ -110,7 +110,12 @@ describe("analyzeFrames", () => {
   })
 
   it("uses down-the-line checks for that view", () => {
-    const result = analyzeFrames(syntheticSwing(), "down-the-line", "right")
+    // From down the line the shoulders and hips overlap on screen
+    const dtl = syntheticSwing().map((f) => ({
+      ...f,
+      pts: f.pts!.map((p, k) => ([L.leftShoulder, L.rightShoulder, L.leftHip, L.rightHip].includes(k as never) ? { ...p, x: 500 + (p.x - 500) * 0.1 } : p)),
+    }))
+    const result = analyzeFrames(dtl, "down-the-line", "right")
     expect(result.ok).toBe(true)
     if (!result.ok) return
     const ids = result.analysis.metrics.map((m) => m.id)

@@ -36,3 +36,29 @@ describe("a wrist that jumps off the club for a few frames", () => {
     expect(times[phases.top]).toBeLessThan(25.5)
   })
 })
+
+describe("hands that move fastest in the finish", () => {
+  it("still finds impact in the downswing (second face-on sample swing)", () => {
+    const result = analyzeFrames(fixture("sample-face-on-2"), "face-on", "right")
+    if (!result.ok) throw new Error(result.reason)
+    const { times, phases } = result.analysis
+    // Checked frame by frame (30 fps): the driver reaches the teed ball at 61.40 s.
+    // The hands are lowest at 61.18–61.25 s, just before, and impact is timed from
+    // the hands, so it reads up to ~0.2 s of slow motion early (~0.02 s real time).
+    expect(times[phases.impact]).toBeGreaterThan(61.1)
+    expect(times[phases.impact]).toBeLessThan(61.45)
+    expect(times[phases.top]).toBeGreaterThan(58)
+    expect(times[phases.top]).toBeLessThan(60)
+    expect(times[phases.address]).toBeLessThan(54)
+    expect(times[phases.finish]).toBeGreaterThan(62.5)
+  })
+
+  it("finds the second down-the-line swing too", () => {
+    const result = analyzeFrames(fixture("sample-down-the-line-2"), "down-the-line", "right")
+    if (!result.ok) throw new Error(result.reason)
+    const { times, phases } = result.analysis
+    expect(times[phases.impact]).toBeGreaterThan(44.4)
+    expect(times[phases.impact]).toBeLessThan(45)
+    expect(times[phases.top]).toBeLessThan(times[phases.impact])
+  })
+})
